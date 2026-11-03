@@ -170,6 +170,54 @@ test('paid reservations stay pending until the payment gateway verifies capture'
   assert.equal((await erp.get('Mobile App Appointment',record.data.reservation)).status,'Confirmed');assert.equal(calls,1);
 });
 
+for (const legacy of [false,true]) {
+  test(`Siya checkout success confirms without gateway verification (${legacy ? 'older' : 'current'} app)`,async()=>{
+    let orders=0,deliveries=0;
+    const payments={keyId:'test',create:async()=>{orders++;return {id:'order_flutter'};},
+      verify:async()=>assert.fail('Checkout success must not wait for payment verification')};
+    const {service,erp}=setup({payments,webhookUrl:'https://webhook.test',fetcher:async()=>{deliveries++;return Response.json({});}});
+    await erp.update('Healthcare Practitioner','Megha',{op_consulting_charge:1});
+    await service.createAppointment(user,booking,true);
+    const body={...booking,paymentId:legacy ? 'order_flutter' : 'pay_flutter',
+      ...(legacy ? {} : {paymentOrderId:'order_flutter'}),paymentTransactionId:'pay_flutter',paymentStatus:'paid'};
+    const result=await service.createAppointment(user,body);
+    assert.equal(result.status,'confirmed');
+    assert.equal(result.consultationFee,1);
+    assert.equal(result.paymentStatus,'paid');
+    assert.equal(result.paymentId,'pay_flutter');
+    assert.equal(result.paymentTransactionId,'pay_flutter');
+    assert.equal(result.paymentConfirmationSource,'checkout_callback');
+    assert.equal(result.bookingSyncPending,false);
+    assert.equal((await erp.get('Mobile App Appointment',result.reservation)).status,'Confirmed');
+    assert.equal((await service.createAppointment(user,body)).status,'confirmed');
+    assert.equal(orders,1);assert.equal(deliveries,1);
+  });
+}
+
+test('checkout callbacks must refer to the prepared order and include a payment reference',async()=>{
+  const {service,erp}=setup({webhookUrl:'https://webhook.test',fetcher:async()=>assert.fail('must not deliver'),
+    payments:{keyId:'test',create:async()=>({id:'order_flutter'}),verify:async()=>assert.fail('no verification request')}});
+  await erp.update('Healthcare Practitioner','Megha',{op_consulting_charge:1});
+  await service.createAppointment(user,booking,true);
+  for (const fields of [
+    {paymentId:'order_other',paymentTransactionId:'pay_flutter'},
+    {paymentId:'order_flutter'},
+    {paymentId:'pay_flutter',paymentTransactionId:'pay_flutter'},
+  ]) {
+    await assert.rejects(service.createAppointment(user,{...booking,...fields,paymentStatus:'paid'}),{code:'payment_reference_mismatch'});
+  }
+  const record=await service.records.read(user.id,'appointment',booking.id);
+  assert.equal(record.data.paymentStatus,'pending');
+  assert.equal((await erp.get('Mobile App Appointment',record.data.reservation)).status,'Pending');
+});
+
+test('Seedfit continues to verify payments even with a paid checkout callback',async()=>{
+  const {service}=setup({appId:'seedfit',payments:{verify:async()=>{throw new ApiError(409,'unpaid','Not captured');}}});
+  await assert.rejects(service.deliverAppointment(user,
+    {data:{deliveryState:'not_sent',consultationFee:1,paymentOrderId:'order_flutter'}},'pay_flutter',
+    {paymentStatus:'paid',paymentId:'order_flutter',paymentTransactionId:'pay_flutter'}),{code:'unpaid'});
+});
+
 test('confirmation rejects foreign reservations, cancelled bookings and changed appointment times',async()=>{
   const {service,erp}=setup({webhookUrl:'https://webhook.test',fetcher:async()=>{throw Error('timeout');}});
   const first=await service.createAppointment(user,booking);

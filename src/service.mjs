@@ -234,7 +234,9 @@ export class MobileService {
         existing = await this.records.write(user.id,'appointment',id,{...existing.data,
           patientGender:body.patientGender,department:appointmentDepartment},existing.revision);
       }
-      return prepare ? this.paymentOrder(user, existing) : this.deliverAppointment(user, existing, body.paymentId);
+      // Older Flutter builds put the order ID in paymentId and the successful
+      // checkout payment ID in paymentTransactionId. Accept both payload formats.
+      return prepare ? this.paymentOrder(user, existing) : this.deliverAppointment(user, existing, body.paymentTransactionId || body.paymentId, body);
     }
     const patientGender = body.patientGender;
     requireValue(patientGenders.has(patientGender), 'Please select the patient gender before booking.',400,'patient_gender_required');
@@ -326,11 +328,24 @@ export class MobileService {
     // A new encounter starts Pending; it must not downgrade an already confirmed reservation.
     return status === 'pending' && data.status === 'confirmed' ? 'confirmed' : status;
   }
-  async deliverAppointment(user, record, paymentId) {
+  async deliverAppointment(user, record, paymentId, checkout) {
     if (record.data.deliveryState !== 'not_sent') return this.refreshAppointment(user,record);
     if (record.data.consultationFee > 0) {
-      await this.payments.verify(user,record.data,paymentId);
-      record=await this.records.write(user.id,'appointment',record.data.id,{...record.data,paymentId,paymentStatus:'paid'},record.revision);
+      const checkoutSuccess = this.appId === 'siya-ayurveda' && checkout?.paymentStatus === 'paid';
+      if (checkoutSuccess) {
+        // Siya accepts the app's Razorpay success callback without a second
+        // gateway verification request. This deliberately trusts the client;
+        // the reference checks below associate the callback, not verify capture.
+        const orderId = checkout.paymentOrderId || checkout.paymentId;
+        requireValue(/^pay_[a-zA-Z0-9]+$/.test(paymentId || '') &&
+          Boolean(record.data.paymentOrderId) && orderId === record.data.paymentOrderId,
+          'The payment references do not match this booking. Please contact the clinic.',409,'payment_reference_mismatch');
+      } else {
+        await this.payments.verify(user,record.data,paymentId);
+      }
+      record=await this.records.write(user.id,'appointment',record.data.id,{...record.data,paymentId,
+        paymentTransactionId:paymentId,paymentStatus:'paid',
+        paymentConfirmationSource:checkoutSuccess ? 'checkout_callback' : 'gateway_verification'},record.revision);
     }
     record = await this.confirmReservation(user, record);
     if (this.meetings && record.data.consultationType === 'video') {

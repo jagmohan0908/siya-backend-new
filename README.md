@@ -138,9 +138,18 @@ need an explicit profile selector/mapping before exposing their historical data.
 ## Booking and automation contract
 
 `id` is a stable UUID reused across payment preparation, payment completion and
-retries. ERP reservations are deterministic per account/UUID. Paid appointments
-require Razorpay order ownership, amount, INR currency, captured status, and no
-refund. The service records webhook intent before POST and never blindly repeats
+retries. ERP reservations are deterministic per account/UUID. Siya Ayurveda accepts
+the app's Razorpay success callback (`paymentStatus: paid`, `paymentTransactionId`,
+and `paymentOrderId`) and confirms the prepared booking without another Razorpay
+verification request. Older app payloads with the order in `paymentId` also work.
+The backend checks that the order matches the account's prepared booking and
+stores `paymentConfirmationSource: checkout_callback`; it deliberately trusts
+the client callback and does not independently check capture, amount or refunds.
+The consultation fee is unchanged. Seedfit and requests without a paid checkout
+callback retain gateway verification of order ownership, amount, INR currency,
+captured status and refunds.
+
+The service records webhook intent before POST and never blindly repeats
 an uncertain delivery. It reconciles the encounter by the unique external ID in
 `sr_notes` when the app retrieves appointments.
 
@@ -155,8 +164,7 @@ by merely configuring an API URL or webhook.
 The webhook receives the booking ID, stable ERP doctor ID, reservation reference,
 patient/contact information, fee, payment reference/status and consultation mode.
 Free bookings are automatically confirmed after the Mobile App Appointment is
-saved and read back as Confirmed in Frappe. Paid bookings require verified payment
-capture first. A confirmed response includes `reservation`, `status: confirmed`,
+saved and read back as Confirmed in Frappe. Paid bookings use the checkout-success or gateway-verification path described above. A confirmed response includes `reservation`, `status: confirmed`,
 and `bookingSyncPending: false`; the app displays "Booking confirmed" and
 "Your appointment is confirmed. Our team will contact you soon."
 
