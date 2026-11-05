@@ -49,7 +49,7 @@ const doctorTag = appId => {
 };
 
 export class MobileService {
-  constructor({erp, webhookUrl, webhookSecret, fetcher = fetch, rewardIssuer, payments, meetings, productImage = async () => '', productCatalog, chatProducts, checkoutTracking, appId = 'siya-ayurveda',
+  constructor({erp, webhookUrl, webhookSecret, fetcher = fetch, rewardIssuer, payments, meetings, productImage = async () => '', productCatalog, chatProducts, checkoutTracking, quicklink, appId = 'siya-ayurveda',
     s3PresignMethod = 'sriaas_clinic.api.s3.presign.get_presigned_url'}) {
     Object.assign(this, {erp, webhookUrl, webhookSecret, fetcher, rewardIssuer, payments, meetings, productImage, productCatalog, chatProducts, s3PresignMethod});
     this.appId = appId;
@@ -57,7 +57,7 @@ export class MobileService {
     this.checkoutTracking = new CheckoutTracking(this,checkoutTracking);
     this.assessments = new Assessments(erp);
     this.support = new SupportTickets(this);
-    this.aiChat = new AiChat(this);
+    this.aiChat = new AiChat(this,quicklink);
   }
   async identity(user) {
     const externalId = this.appId === 'siya-ayurveda' ? user.id : `${this.appId}:${user.id}`;

@@ -150,7 +150,10 @@ export function createApi({service: defaultService, authenticate: defaultAuthent
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   requireValue(process.env.ERP_URL?.startsWith('https://') && process.env.ERP_TOKEN,'Configure ERP_URL and ERP_TOKEN');
   const erp = new Erp({url:process.env.ERP_URL,token:process.env.ERP_TOKEN});
-  const server = createApi({tenants:createTenants({erp}),
+  const tenants = createTenants({erp});
+  const server = createApi({tenants,
     origins:(process.env.CORS_ORIGINS || '').split(',').filter(Boolean)});
+  tenants.startQuickLink();
+  server.on('close',()=>tenants.stopQuickLink());
   server.listen(Number(process.env.PORT || 8787),process.env.HOST || '127.0.0.1',() => console.log('Shared mobile API listening'));
 }

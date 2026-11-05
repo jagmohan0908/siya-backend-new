@@ -25,6 +25,7 @@ const methods = new Set([
   'mobile_app.api.appointment_calendar.get_appointment',
   'mobile_app.api.appointment_calendar.update_appointment',
   'mobile_app.api.practitioners.availability', 'mobile_app.api.practitioners.list_doctors',
+  'mobile_app.api.quicklink.dispatch', 'mobile_app.api.quicklink.claim', 'mobile_app.api.quicklink.finish',
   'shipment_tracking.api.tracking.get_tracking_ui_settings',
   'shipment_tracking.api.tracking.sync_tracking_for_invoice',
 ]);

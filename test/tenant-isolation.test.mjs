@@ -9,6 +9,23 @@ import {createApi} from '../src/server.mjs';
 
 const env={SHOPIFY_DOMAIN:'siya-example.myshopify.com',SHOPIFY_STOREFRONT_TOKEN:'siya-public-token',
   SEEDFIT_SHOPIFY_DOMAIN:'seed-example.myshopify.com',SEEDFIT_SHOPIFY_STOREFRONT_TOKEN:'seed-public-token'};
+test('QuickLink credentials and startup are isolated by brand; stopped workers release their timers',async()=>{
+  const claims=[];
+  const erp={method:async(name,args)=>{claims.push([name,args.app_id]);return null;}};
+  const tenants=createTenants({erp,env:{...env,QUICKLINK_OPENAI_API_KEY:'siya-key',
+    QUICKLINK_MODEL:'siya-model',SEEDFIT_QUICKLINK_MODEL:'seed-model'}});
+  const siya=tenants('siya-ayurveda').service.aiChat,seed=tenants('seedfit').service.aiChat;
+  assert.equal(siya.provider.apiKey,'siya-key');assert.equal(seed.provider.ready,false);
+  assert.equal(seed.provider.model,'seed-model');
+  try {
+    tenants.startQuickLink();tenants.startQuickLink();
+    assert.ok(siya.timer);assert.equal(seed.timer,null);
+    assert.deepEqual(claims,[['mobile_app.api.quicklink.claim','siya-ayurveda']]);
+  } finally {tenants.stopQuickLink();}
+  assert.equal(siya.timer,null);assert.equal(seed.timer,null);
+  const both=createTenants({erp,env:{...env,QUICKLINK_OPENAI_API_KEY:'siya-key',SEEDFIT_QUICKLINK_OPENAI_API_KEY:'seed-key'}});
+  assert.equal(both('seedfit').service.aiChat.provider.apiKey,'seed-key');
+});
 test('each app verifies its customer against its own store; missing Seedfit never falls back',async()=>{
   const calls=[];
   const tenants=createTenants({erp:{},env,fetcher:async(url,opts)=>{

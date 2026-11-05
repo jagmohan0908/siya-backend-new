@@ -531,75 +531,26 @@ App Support Ticket DocType. ERP Date/Time values use the site's Asia/Kolkata zon
 and are returned to Flutter with an explicit UTC offset. The app never queues
 unsaved support messages offline.
 
-## ERP AI Chat (existing WA Chat Hub, normal ERP token)
+## Mobile-owned QuickLink
 
-QuickLink and Support AI Chat use `src/ai-chat.mjs` in this Node backend. Deploy
-this backend on Render with the existing `ERP_URL` and `ERP_TOKEN`. No custom
-Python module, WA patch, separate chat secret or OpenAI key is required.
-The files under `erp/mobile_app_ai*.py` and `wa-chat-hub-mobile-app.patch` are
-legacy local experiments, not deployment prerequisites for this transport.
+QuickLink uses the authenticated mobile backend and the mobile_app ERP API.
+The old Chat Channel Account lookup caused session creation to fail with 404
+when the WA Chat Hub mobile channel did not exist. Sessions, messages and handoff
+now use mobile_app.api.quicklink.dispatch. Per-brand backend workers claim queued
+messages, request AI replies and finish the ERP lease.
 
-The backend uses standard authenticated ERP REST operations on Chat Contact,
-Chat Conversation and Chat Message. The existing Chat Message after-insert hook
-runs WA Chat Hub's AI service. Replies and prompts remain owned by ERP.
+The five /v1/ai-chat routes and their authentication remain unchanged. No Flutter
+rebuild is required to remove that missing-channel dependency. Updated clients
+also use mode and can_send for messages after human handoff.
 
-- Channels are fixed by validated app ID: Siya Ayurveda Patient App / Seedfit
-  Patient App. Never accept a channel, patient or external account from a caller.
-- Native mobile contacts use the ERP account/profile identity hash, with no phone
-  number. Profile membership does not verify ownership of a medical Patient.
-- Every chat operation verifies contact ownership and channel membership. Dev
-  masks contact references in document responses, so membership is checked with
-  an exact ERP filter using the authenticated account's known contact key.
-- Staff notes are excluded; polling cursors must belong to the same conversation.
-- Inbound messages use unique ERP dedupe keys. Retrying does not send a second
-  message. ERP failures are surfaced, never reported as a successful send.
-- New chat preserves prior history and uses the existing unique
-  `Chat Conversation.custom_mobile_previous_chat` link for retry protection.
-  This field is already configured on dev. Opening resumes the newest created
-  conversation. The current native ERP transport binds AI replies to the source
-  conversation.
-- Contact care team creates the existing app-scoped Support Ticket with a recent
-  transcript. It does not call the legacy mobile-app RPC.
+Before deploying, follow [QuickLink deployment and verification](docs/quicklink-mobile-owned.md).
+ERP needs the migrated mobile_app QuickLink API, the backend API user's explicit
+Mobile App QuickLink API role (or System Manager), and enabled brand settings.
+Render needs QUICKLINK_OPENAI_API_KEY; Seedfit has its own prefixed key.
+A backend deploy alone does not complete these prerequisites.
 
-Prompts are edited in WA Chat Hub Settings > Account Prompt Maps. Siya's public
-support route selects Channel Account Default so the channel prompt is used.
-Existing protected-data guards and other apps' prompts remain unchanged.
-
-Product cards use the existing Shopify Storefront credentials in this backend.
-`src/chat-products.mjs` matches public catalogue titles/tags to product enquiries,
-returns up to three real products, and restricts purchase links to Siya's store.
-Order, dosage and side-effect questions do not trigger catalogue suggestions.
-Seedfit never receives Siya's catalogue; it needs its own catalogue integration.
-No patient details or chat text are sent to Shopify. Catalogue requests have a
-bounded timeout and cache; failures leave the ERP chat usable without cards.
-
-The inbound ERP Chat Message stores a catalogue snapshot in transport metadata.
-A compact catalogue reference is supplied to ERP with the question so its AI can
-explain actual product facts. The app displays the original question. Cards are
-attached only to the AI reply whose ERP reply_to_message points to that inbound
-message, after conversation/app ownership checks. No model-generated product
-links are trusted. History and polling use the same snapshots; prices are the
-catalogue prices at the time of the message and checkout confirms current prices.
-
-The current dev tools provide verified shipping history and prescriptions. They
-still enforce ERP patient verification. Siya's verified-care route selects its
-channel prompt only for already Verified Patient conversations. This backend
-does not grant Patient, Sales Invoice or Patient Encounter access or mark an app
-profile as medically verified. The former dev-sr.butest.tech test account had no
-linked Patient. On srdevportal.tech, the imported test Patient is now linked,
-but a profile link still does not replace ERP verification for private AI tools.
-
-Validation:
-
-```sh
-npm test
-node --env-file=.env scripts/check-dev-readiness.mjs
-```
-
-The readiness check is read-only and reports unrelated patient/order access
-blocks separately. An authenticated live chat test is still needed to verify
-ERP workers, provider settings and automatic replies.
-
+The legacy setup-test-chat script and the historical test-data notes below describe
+WA Chat Hub fixtures; they are not prerequisites for this QuickLink integration.
 
 ## Fresh ERP test data (srdevportal.tech)
 
