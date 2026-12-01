@@ -60,7 +60,10 @@ export function createApi({service: defaultService, authenticate: defaultAuthent
         requireValue(!sessions.isSession(req.headers.authorization), 'Use your app session directly',400,'invalid_session_exchange');
         await readBody(req);
         const user = await authenticate(req.headers.authorization);
-        const identity = service.identity ? await service.queue.run(user.id,() => service.identity(user)) : null;
+        const identity = service.identity ? await service.queue.run(user.id, async () => {
+          await tenant?.deletion?.assertActive(user.id);
+          return service.identity(user);
+        }) : null;
         result = await sessions.issue(user,identity?.erpUser);
       }
       else if (req.method === 'GET' && url.pathname === '/v1/doctors') result = await service.doctors(appId);
@@ -74,12 +77,19 @@ export function createApi({service: defaultService, authenticate: defaultAuthent
         const body = ['POST','PUT'].includes(req.method) ? await readBody(req) : {};
         result = await service.queue.run(user.id,async () => {
           const route = `${req.method} ${url.pathname}`;
-          if (route === 'GET /v1/session') return {accountId:user.id};
+          if (route === 'POST /v1/account/delete') {
+            requireValue(appId === 'seedfit' && tenant?.deletion, 'Endpoint not found', 404, 'not_found');
+            requireValue(body?.confirm === true && body.expectedAccountId === user.id,
+              'Confirm deletion for the signed-in account.', 409, 'confirmation_required');
+            return tenant.deletion.remove(user.id);
+          }
           if (route === 'POST /v1/session/logout') {
             requireValue(appSession, 'An app session is required',401,'unauthenticated');
             await sessions.use(req.headers.authorization,true);
             return {ok:true};
           }
+          await tenant?.deletion?.assertActive(user.id);
+          if (route === 'GET /v1/session') return {accountId:user.id};
           if (route === 'POST /v1/checkout-intents') return service.checkoutTracking.begin(user,body);
           if (route==='POST /v1/ai-chat/session') return service.aiChat.call(user,appId,'open_session',body);
           if (route==='POST /v1/ai-chat/new-session') return service.aiChat.call(user,appId,'new_session',body);

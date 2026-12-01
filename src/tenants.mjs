@@ -6,6 +6,7 @@ import {AppsScriptMeet} from './appointment-meet.mjs';
 import {createProductCatalog} from './product-images.mjs';
 import {createChatProductSearch} from './chat-products.mjs';
 import {requireValue} from './errors.mjs';
+import {createAccountDeletion} from './account-deletion.mjs';
 import {AppSessions} from './app-sessions.mjs';
 
 // A single deployment serves both apps. Never authenticate a Seedfit request
@@ -34,6 +35,11 @@ export function createTenants({erp, env = process.env, fetcher = fetch}) {
     const tenant={service,authenticate:createAuthenticator({domain,storefrontToken,fetcher}),
       sessions:new AppSessions({records:service.records,queue:service.queue,appId}),
       allowBookings:read('BOOKINGS_ENABLED')==='true'};
+    if (seed) {
+      // A copied store configuration must never enable deletion against Siya.
+      const adminToken = domain === env.SHOPIFY_DOMAIN ? null : read('SHOPIFY_ADMIN_TOKEN');
+      tenant.deletion = createAccountDeletion({domain, adminToken, records:service.records, fetcher});
+    }
     cache.set(appId,tenant);
     return tenant;
   };

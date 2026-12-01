@@ -661,3 +661,11 @@ previous serial loop; this is not a production timing guarantee.
 
 Deploying this backend update requires no Flutter rebuild or ERP migration. It
 does not create or modify patient links for accounts missing an approved mapping.
+
+### SEED.FIT Shopify account deletion
+
+The signed-in app posts to `/v1/account/delete?app=seedfit` with explicit confirmation and the current account ID as a precondition. The wrapper derives the mutation target from the authenticated identity. The existing server-side SEEDFIT_SHOPIFY_ADMIN_TOKEN needs Shopify customer read/write access, including write_customers. The endpoint is unavailable for Siya.
+
+A deleted response identifies the confirmed Shopify customer. The wrapper stores only access state for deletion retries and revokes access across the customer's SEED.FIT sessions. It preserves ERP users and clinical records. A restricted customer can separately request Shopify personal-data erasure through SEED.FIT support. A support receipt indicates intake only.
+
+Before production use, deploy the wrapper before the client and verify with an authorized disposable customer in a test store. The automated suite simulates Shopify responses and never deletes a real customer.
